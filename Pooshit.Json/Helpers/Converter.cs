@@ -22,6 +22,9 @@ namespace Pooshit.Json.Helpers {
             specificconverters[new Tuple<Type,Type>(typeof(double), typeof(string))] = o => ((double)o).ToString(CultureInfo.InvariantCulture);
             specificconverters[new Tuple<Type,Type>(typeof(string), typeof(int))] = o => int.Parse((string)o);
             specificconverters[new Tuple<Type,Type>(typeof(string), typeof(int[]))] = o => ((string)o).Split(';').Select(int.Parse).ToArray();
+            specificconverters[new Tuple<Type,Type>(typeof(string), typeof(decimal))] = o => decimal.Parse((string)o, NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture);
+            specificconverters[new Tuple<Type,Type>(typeof(string), typeof(double))] = o => double.Parse((string)o, NumberStyles.Float, CultureInfo.InvariantCulture);
+            specificconverters[new Tuple<Type,Type>(typeof(string), typeof(float))] = o => float.Parse((string)o, NumberStyles.Float, CultureInfo.InvariantCulture);
             specificconverters[new Tuple<Type,Type>(typeof(double), typeof(TimeSpan))] = o => TimeSpan.FromTicks((long)(double)o);
             specificconverters[new Tuple<Type,Type>(typeof(long), typeof(TimeSpan))] = o => TimeSpan.FromTicks((long)o);
             specificconverters[new Tuple<Type,Type>(typeof(TimeSpan), typeof(long))] = v => ((TimeSpan)v).Ticks;
