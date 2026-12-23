@@ -34,6 +34,26 @@ object data=Json.Read(<type>, <string|stream>)
 object data=Json.Read<T>(<string|stream>)
 ```
 
+### Complete documents
+**Json.Read** and **Json.ReadAsync** read exactly one complete document from a string or stream and throw **FormatException** otherwise.
+This covers input which ends early (`{"a":1`, `"abc`), a wrong closing bracket (`[1}`), a wrong or missing separator (`[1 2]`) and content after the value (`{}x`).
+
+A stream is read to its end. On a stream which stays open (pipe, socket) the call waits until the writer closes it.
+
+To read several values from one source, or to read the first value and ignore the rest, use one **JsonReader** with one **DataReader** and call it repeatedly. It returns null at the end of the source.
+
+```
+JsonReader reader = new();
+DataReader source = new(textreader);
+object value;
+while ((value = reader.Read(typeof(object), source)) != null) {
+    ...
+}
+```
+
+Still accepted are trailing commas (`[1,]`), blank input (read as null or the default of a value type), whitespace and NUL padding after the document,
+`NaN`, leading zeros, a trailing decimal point inside an array or object (`[1.]`), unknown escapes and duplicate members (the last one wins).
+
 ### Options
 The behavior when writing json can be modified by specifying **JsonOptions** as last parameter to any call to **Write**.
 

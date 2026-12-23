@@ -183,6 +183,16 @@ public class JsonReaderTests {
         await using AutoclosingStream acl = new(typeof(JsonReaderTests).Assembly.GetManifestResourceStream(resource)); 
         await Pooshit.Json.Json.ReadAsync(acl);
     }
+
+    [TestCase("Json.Tests.Data.testarray.json")]
+    [TestCase("Json.Tests.Data.emptyobjectproperty.json")]
+    [TestCase("Json.Tests.Data.emptyobjectpropertyinarray.json")]
+    [TestCase("Json.Tests.Data.campaign.json")]
+    [Parallelizable]
+    public void Read_FromAutoClosingStream_DoesNotThrow(string resource) {
+        using AutoclosingStream acl = new(typeof(JsonReaderTests).Assembly.GetManifestResourceStream(resource));
+        Assert.DoesNotThrow(() => Pooshit.Json.Json.Read(acl));
+    }
         
     [Test, Parallelizable]
     public void ReadAsDictionaryInterface() {

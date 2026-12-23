@@ -16,6 +16,24 @@ namespace Pooshit.Json.Reader {
             this.reader = reader;
         }
 
+        internal bool ReadsOnlyPadding() {
+            for (int next = reader.Read(); next != -1; next = reader.Read()) {
+                if (next != 0 && !char.IsWhiteSpace((char)next))
+                    return false;
+            }
+
+            return true;
+        }
+
+        internal async Task<bool> ReadsOnlyPaddingAsync() {
+            while (await reader.ReadBlockAsync(asyncbuffer, 0, 1) > 0) {
+                if (asyncbuffer[0] != '\0' && !char.IsWhiteSpace(asyncbuffer[0]))
+                    return false;
+            }
+
+            return true;
+        }
+
         /// <inheritdoc />
         public char ReadCharacter() {
             int result = reader.Read();
