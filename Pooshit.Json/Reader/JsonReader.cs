@@ -377,6 +377,12 @@ public class JsonReader : IJsonReader {
                     switch (state) {
                         case eof:
                             break;
+                        case 'b':
+                            buffer.Append('\b');
+                            break;
+                        case 'f':
+                            buffer.Append('\f');
+                            break;
                         case 't':
                             buffer.Append('\t');
                             break;
@@ -419,6 +425,12 @@ public class JsonReader : IJsonReader {
                     state.State = await reader.ReadCharacterAsync();
                     switch (state.State) {
                         case eof:
+                            break;
+                        case 'b':
+                            buffer.Append('\b');
+                            break;
+                        case 'f':
+                            buffer.Append('\f');
                             break;
                         case 't':
                             buffer.Append('\t');
