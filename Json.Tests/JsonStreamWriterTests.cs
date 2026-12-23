@@ -90,6 +90,7 @@ namespace Json.Tests {
                     await writer.WriteValueAsync(new SnakeData {
                         OverTheTop = i
                     });
+                await writer.EndArrayAsync();
             }
 
             string data = Encoding.UTF8.GetString(buffer.ToArray());

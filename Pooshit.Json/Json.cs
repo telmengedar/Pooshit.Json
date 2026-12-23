@@ -147,7 +147,7 @@ public static class Json {
     /// <returns>converted data</returns>
     public static object Read(Type type, string data) {
         using TextReader textreader = new StringReader(data);
-        return new JsonReader().Read(type, new DataReader(textreader));
+        return ReadDocument(type, new DataReader(textreader));
     }
 
     /// <summary>
@@ -158,7 +158,7 @@ public static class Json {
     /// <returns>converted data</returns>
     public static async Task<object> ReadAsync(Type type, string data) {
         using TextReader textreader = new StringReader(data);
-        return await new JsonReader().ReadAsync(type, new DataReader(textreader));
+        return await ReadDocumentAsync(type, new DataReader(textreader));
     }
 
     /// <summary>
@@ -219,7 +219,7 @@ public static class Json {
     /// <returns>converted data</returns>
     public static object Read(Type type, Stream data, JsonOptions options) {
         using TextReader textreader = new StreamReader(data, options.Encoding ?? Encoding.UTF8, true, 1024, true);
-        return new JsonReader().Read(type, new DataReader(textreader));
+        return ReadDocument(type, new DataReader(textreader), data);
     }
 
     /// <summary>
@@ -276,7 +276,7 @@ public static class Json {
     /// <returns>converted data</returns>
     public static async Task<object> ReadAsync(Type type, Stream data, JsonOptions options) {
         using StreamReader textreader = new StreamReader(data, options.Encoding ?? Encoding.UTF8, true, 1024, true);
-        return await new JsonReader().ReadAsync(type, new DataReader(textreader));
+        return await ReadDocumentAsync(type, new DataReader(textreader), data);
     }
 
     /// <summary>
@@ -359,6 +359,46 @@ public static class Json {
     /// <returns>converted data</returns>
     public static Task<object> ReadAsync(Stream data, JsonOptions options) {
         return ReadAsync(typeof(object), data, options);
+    }
+
+    static object ReadDocument(Type type, DataReader reader, Stream source = null) {
+        char state = '\0';
+        object value = new JsonReader().Read(type, reader, ref state);
+
+        bool complete;
+        try {
+            complete = state is not (',' or ']' or '}') && reader.ReadsOnlyPadding();
+        }
+        catch (Exception) when (source is { CanRead: false }) {
+            complete = true;
+        }
+
+        if (!complete)
+            throw ContentAfterValue();
+
+        return Converter.Convert(value, type, true);
+    }
+
+    static async Task<object> ReadDocumentAsync(Type type, DataReader reader, Stream source = null) {
+        AsyncState state = new() { State = '\0' };
+        object value = await new JsonReader().ReadAsync(type, reader, state);
+
+        bool complete;
+        try {
+            complete = state.State is not (',' or ']' or '}') && await reader.ReadsOnlyPaddingAsync();
+        }
+        catch (Exception) when (source is { CanRead: false }) {
+            complete = true;
+        }
+
+        if (!complete)
+            throw ContentAfterValue();
+
+        return Converter.Convert(value, type, true);
+    }
+
+    static FormatException ContentAfterValue() {
+        return new("Unexpected content after the json value");
     }
 
 }

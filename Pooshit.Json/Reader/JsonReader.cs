@@ -16,6 +16,8 @@ namespace Pooshit.Json.Reader;
 /// <inheritdoc />
 public class JsonReader : IJsonReader {
     const char eof = '\0';
+    const char Closed = '"';
+    const char Nothing = ':';
     readonly StringBuilder buffer=new();
     readonly char[] unicodebuffer=new char[4];
 
@@ -33,15 +35,16 @@ public class JsonReader : IJsonReader {
         return Converter.Convert(await ReadAsync(type, reader, state), type, true);
     }
 
-    object Read(Type type, IDataReader reader, ref char state) {
+    internal object Read(Type type, IDataReader reader, ref char state, char alternative = eof) {
         state = reader.ReadCharacter();
         while (char.IsWhiteSpace(state))
             state = reader.ReadCharacter();
 
-        if (state == eof)
-            return null;
-            
         switch (state) {
+            case eof:
+                if (alternative != eof)
+                    throw InputEnded();
+                return null;
             case '{':
                 return ReadObject(type, reader, ref state);
             case '[':
@@ -54,21 +57,26 @@ public class JsonReader : IJsonReader {
                 return ReadString(reader, ref state);
             case ']':
             case '}':
+                if (state != alternative)
+                    throw Unexpected(state);
                 return new NoData();
             default:
+                if (alternative == '}')
+                    throw Unexpected(state);
                 return ReadValue(state, type, reader, ref state);
         }
     }
 
-    async Task<object> ReadAsync(Type type, IDataReader reader, AsyncState state) {
+    internal async Task<object> ReadAsync(Type type, IDataReader reader, AsyncState state, char alternative = eof) {
         state.State = await reader.ReadCharacterAsync();
         while (char.IsWhiteSpace(state.State))
             state.State = await reader.ReadCharacterAsync();
 
-        if (state.State == eof)
-            return null;
-            
         switch (state.State) {
+            case eof:
+                if (alternative != eof)
+                    throw InputEnded();
+                return null;
             case '{':
                 return await ReadObjectAsync(type, reader, state);
             case '[':
@@ -81,10 +89,52 @@ public class JsonReader : IJsonReader {
                 return await ReadStringAsync(reader, state);
             case ']':
             case '}':
+                if (state.State != alternative)
+                    throw Unexpected(state.State);
                 return new NoData();
             default:
+                if (alternative == '}')
+                    throw Unexpected(state.State);
                 return await ReadValueAsync(type, reader, state);
         }
+    }
+
+    static FormatException InputEnded() {
+        return new("Json input ended before the value was complete");
+    }
+
+    static FormatException Unexpected(char character) {
+        return new($"Unexpected character '{character}' in json");
+    }
+
+    void ReadSeparator(IDataReader reader, ref char state, char expected, char alternative) {
+        if (state == Closed || char.IsWhiteSpace(state)) {
+            state = reader.ReadCharacter();
+            while (char.IsWhiteSpace(state))
+                state = reader.ReadCharacter();
+        }
+
+        if (state == expected || state == alternative)
+            return;
+
+        if (state == eof)
+            throw InputEnded();
+        throw Unexpected(state);
+    }
+
+    async Task ReadSeparatorAsync(IDataReader reader, AsyncState state, char expected, char alternative) {
+        if (state.State == Closed || char.IsWhiteSpace(state.State)) {
+            state.State = await reader.ReadCharacterAsync();
+            while (char.IsWhiteSpace(state.State))
+                state.State = await reader.ReadCharacterAsync();
+        }
+
+        if (state.State == expected || state.State == alternative)
+            return;
+
+        if (state.State == eof)
+            throw InputEnded();
+        throw Unexpected(state.State);
     }
 
     object ReadObject(Type type, IDataReader reader, ref char state) {
@@ -94,36 +144,25 @@ public class JsonReader : IJsonReader {
                 IDictionary dictionary = (IDictionary)Activator.CreateInstance(type);
                 
                 do {
-                    object key = Read(typeof(string), reader, ref state);
+                    object key = Read(typeof(string), reader, ref state, '}');
                     if (key is NoData)
                         break;
 
                     key = Converter.Convert(key, arguments[0]);
 
-                    if (state != ':') {
-                        state = reader.ReadCharacter();
-                        while (char.IsWhiteSpace(state))
-                            state = reader.ReadCharacter();
-                    }
+                    ReadSeparator(reader, ref state, ':', ':');
 
-                    if (state != ':')
-                        throw new FormatException("Missing ':' in json dictionary");
-
-                    object value = Read(arguments[1], reader, ref state);
+                    object value = Read(arguments[1], reader, ref state, Nothing);
                     
                     if(!typeof(IDictionary).IsAssignableFrom(arguments[1]) && !(arguments[1].IsGenericType && arguments[1].GetGenericTypeDefinition()==typeof(IDictionary<,>)))
                         value = Converter.Convert(value, arguments[1], true);
                     
                     dictionary[key] = value;
 
-                    if (state != '}' && state != ',') {
-                        state = reader.ReadCharacter();
-                        while (char.IsWhiteSpace(state))
-                            state = reader.ReadCharacter();
-                    }
-                } while (state != eof && state != '}');
+                    ReadSeparator(reader, ref state, ',', '}');
+                } while (state != '}');
 
-                state = eof;
+                state = Closed;
                 return dictionary;
 
             }
@@ -131,31 +170,20 @@ public class JsonReader : IJsonReader {
                 Dictionary<string, object> dictionary = new();
 
                 do {
-                    object key = Read(typeof(string), reader, ref state);
+                    object key = Read(typeof(string), reader, ref state, '}');
                     if (key is NoData)
                         break;
 
-                    if (state != ':') {
-                        state = reader.ReadCharacter();
-                        while (char.IsWhiteSpace(state))
-                            state = reader.ReadCharacter();
-                    }
+                    ReadSeparator(reader, ref state, ':', ':');
 
-                    if (state != ':')
-                        throw new FormatException("Missing ':' in json dictionary");
-
-                    object value = Read(typeof(object), reader, ref state);
+                    object value = Read(typeof(object), reader, ref state, Nothing);
 
                     dictionary[key.ToString()] = value;
 
-                    if (state != '}' && state != ',') {
-                        state = reader.ReadCharacter();
-                        while (char.IsWhiteSpace(state))
-                            state = reader.ReadCharacter();
-                    }
-                } while (state != eof && state != '}');
+                    ReadSeparator(reader, ref state, ',', '}');
+                } while (state != '}');
 
-                state = eof;
+                state = Closed;
                 return dictionary;
             }
         }
@@ -164,38 +192,27 @@ public class JsonReader : IJsonReader {
         object result = Activator.CreateInstance(type);
             
         do {
-            object key = Read(typeof(string), reader, ref state);
+            object key = Read(typeof(string), reader, ref state, '}');
             if (key is NoData)
                 break;
                 
-            if (state != ':') {
-                state=reader.ReadCharacter();
-                while (char.IsWhiteSpace(state))
-                    state = reader.ReadCharacter();
-            }
-
-            if (state != ':')
-                throw new FormatException("Missing ':' in json dictionary");
+            ReadSeparator(reader, ref state, ':', ':');
 
             IPropertyInfo property = model.GetProperty(key.ToString());
             if (property == null || !property.HasSetter) {
-                Read(typeof(object), reader, ref state);
+                Read(typeof(object), reader, ref state, Nothing);
             }
             else{
-                object value = Read(property.PropertyType, reader, ref state);
+                object value = Read(property.PropertyType, reader, ref state, Nothing);
                 if (value != null && value.GetType() != property.PropertyType)
                     value = Converter.Convert(value, property.PropertyType, true);
                 property.SetValue(result, value);
             }
 
-            if (state != '}' && state != ',') {
-                state=reader.ReadCharacter();
-                while (char.IsWhiteSpace(state))
-                    state = reader.ReadCharacter();
-            }
-        } while (state != eof && state!='}');
+            ReadSeparator(reader, ref state, ',', '}');
+        } while (state != '}');
 
-        state = eof;
+        state = Closed;
         return result;
     }
 
@@ -206,36 +223,25 @@ public class JsonReader : IJsonReader {
                 IDictionary dictionary = (IDictionary)Activator.CreateInstance(type);
                 
                 do {
-                    object key = await ReadAsync(typeof(string), reader, state);
+                    object key = await ReadAsync(typeof(string), reader, state, '}');
                     if (key is NoData)
                         break;
 
                     key = Converter.Convert(key, arguments[0]);
 
-                    if (state.State != ':') {
-                        state.State = await reader.ReadCharacterAsync();
-                        while (char.IsWhiteSpace(state.State))
-                            state.State = await reader.ReadCharacterAsync();
-                    }
+                    await ReadSeparatorAsync(reader, state, ':', ':');
 
-                    if (state.State != ':')
-                        throw new FormatException("Missing ':' in json dictionary");
-
-                    object value = await ReadAsync(arguments[1], reader, state);
+                    object value = await ReadAsync(arguments[1], reader, state, Nothing);
                     
                     if(!typeof(IDictionary).IsAssignableFrom(arguments[1]) && !(arguments[1].IsGenericType && arguments[1].GetGenericTypeDefinition()==typeof(IDictionary<,>)))
                         value = Converter.Convert(value, arguments[1], true);
                     
                     dictionary[key] = value;
 
-                    if (state.State != '}' && state.State != ',') {
-                        state.State = await reader.ReadCharacterAsync();
-                        while (char.IsWhiteSpace(state.State))
-                            state.State = await reader.ReadCharacterAsync();
-                    }
-                } while (state.State != eof && state.State != '}');
+                    await ReadSeparatorAsync(reader, state, ',', '}');
+                } while (state.State != '}');
 
-                state.State = eof;
+                state.State = Closed;
                 return dictionary;
 
             }
@@ -243,31 +249,20 @@ public class JsonReader : IJsonReader {
                 Dictionary<string, object> dictionary = new();
 
                 do {
-                    object key = await ReadAsync(typeof(string), reader, state);
+                    object key = await ReadAsync(typeof(string), reader, state, '}');
                     if (key is NoData)
                         break;
 
-                    if (state.State != ':') {
-                        state.State = await reader.ReadCharacterAsync();
-                        while (char.IsWhiteSpace(state.State))
-                            state.State = await reader.ReadCharacterAsync();
-                    }
+                    await ReadSeparatorAsync(reader, state, ':', ':');
 
-                    if (state.State != ':')
-                        throw new FormatException("Missing ':' in json dictionary");
-
-                    object value = await ReadAsync(typeof(object), reader, state);
+                    object value = await ReadAsync(typeof(object), reader, state, Nothing);
 
                     dictionary[key.ToString()] = value;
 
-                    if (state.State != '}' && state.State != ',') {
-                        state.State = await reader.ReadCharacterAsync();
-                        while (char.IsWhiteSpace(state.State))
-                            state.State = await reader.ReadCharacterAsync();
-                    }
-                } while (state.State != eof && state.State != '}');
+                    await ReadSeparatorAsync(reader, state, ',', '}');
+                } while (state.State != '}');
 
-                state.State = eof;
+                state.State = Closed;
                 return dictionary;
             }
         }
@@ -276,55 +271,40 @@ public class JsonReader : IJsonReader {
         object result = Activator.CreateInstance(type);
             
         do {
-            object key = await ReadAsync(typeof(string), reader, state);
+            object key = await ReadAsync(typeof(string), reader, state, '}');
             if (key is NoData)
                 break;
                 
-            if (state.State != ':') {
-                state.State=await reader.ReadCharacterAsync();
-                while (char.IsWhiteSpace(state.State))
-                    state.State = await reader.ReadCharacterAsync();
-            }
-
-            if (state.State != ':')
-                throw new FormatException("Missing ':' in json dictionary");
+            await ReadSeparatorAsync(reader, state, ':', ':');
 
             IPropertyInfo property = model.GetProperty(key.ToString());
             if (property == null || !property.HasSetter) {
-                await ReadAsync(typeof(object), reader, state);
+                await ReadAsync(typeof(object), reader, state, Nothing);
             }
             else{
-                object value = await ReadAsync(property.PropertyType, reader, state);
+                object value = await ReadAsync(property.PropertyType, reader, state, Nothing);
                 if (value != null && value.GetType() != property.PropertyType)
                     value = Converter.Convert(value, property.PropertyType, true);
                 property.SetValue(result, value);
             }
 
-            if (state.State != '}' && state.State != ',') {
-                state.State=await reader.ReadCharacterAsync();
-                while (char.IsWhiteSpace(state.State))
-                    state.State = await reader.ReadCharacterAsync();
-            }
-        } while (state.State != eof && state.State!='}');
+            await ReadSeparatorAsync(reader, state, ',', '}');
+        } while (state.State != '}');
 
-        state.State = eof;
+        state.State = Closed;
         return result;
     }
 
     Array ReadArray(Type elementtype, IDataReader reader, ref char state) {
         List<object> items= [];
         do {
-            object item = Read(elementtype, reader, ref state);
+            object item = Read(elementtype, reader, ref state, ']');
             if (item is NoData)
                 break;
                 
             items.Add(item);
-            if (state != ',' && state != ']') {
-                state = reader.ReadCharacter();
-                while (char.IsWhiteSpace(state))
-                    state = reader.ReadCharacter();
-            }
-        } while (state != eof && state!=']');
+            ReadSeparator(reader, ref state, ',', ']');
+        } while (state != ']');
 
         Array result = Array.CreateInstance(elementtype, items.Count);
         for (int i = 0; i < items.Count; ++i) {
@@ -334,24 +314,20 @@ public class JsonReader : IJsonReader {
             result.SetValue(item, i);
         }
 
-        state = eof;
+        state = Closed;
         return result;
     }
 
     async Task<Array> ReadArrayAsync(Type elementtype, IDataReader reader, AsyncState state) {
         List<object> items= [];
         do {
-            object item = await ReadAsync(elementtype, reader, state);
+            object item = await ReadAsync(elementtype, reader, state, ']');
             if (item is NoData)
                 break;
                 
             items.Add(item);
-            if (state.State != ',' && state.State != ']') {
-                state.State = await reader.ReadCharacterAsync();
-                while (char.IsWhiteSpace(state.State))
-                    state.State = await reader.ReadCharacterAsync();
-            }
-        } while (state.State != eof && state.State!=']');
+            await ReadSeparatorAsync(reader, state, ',', ']');
+        } while (state.State != ']');
 
         Array result = Array.CreateInstance(elementtype, items.Count);
         for (int i = 0; i < items.Count; ++i) {
@@ -361,7 +337,7 @@ public class JsonReader : IJsonReader {
             result.SetValue(item, i);
         }
 
-        state.State = eof;
+        state.State = Closed;
         return result;
     }
 
@@ -387,7 +363,10 @@ public class JsonReader : IJsonReader {
                             buffer.Append('\n');
                             break;
                         case 'u':
+                            unicodebuffer[3] = eof;
                             reader.ReadCharacters(unicodebuffer);
+                            if (unicodebuffer[3] == eof)
+                                throw InputEnded();
                             buffer.Append((char) int.Parse(new(unicodebuffer), NumberStyles.HexNumber));
                             break;
                         case '\"':
@@ -404,6 +383,9 @@ public class JsonReader : IJsonReader {
                     break;
             }
         } while (state != eof && state != '"');
+
+        if (state == eof)
+            throw InputEnded();
 
         return buffer.ToString();
     }
@@ -430,7 +412,10 @@ public class JsonReader : IJsonReader {
                             buffer.Append('\n');
                             break;
                         case 'u':
+                            unicodebuffer[3] = eof;
                             await reader.ReadCharactersAsync(unicodebuffer, unicodebuffer.Length);
+                            if (unicodebuffer[3] == eof)
+                                throw InputEnded();
                             buffer.Append((char) int.Parse(new(unicodebuffer), NumberStyles.HexNumber));
                             break;
                         case '\"':
@@ -448,6 +433,9 @@ public class JsonReader : IJsonReader {
             }
         } while (state.State != eof && state.State != '"');
 
+        if (state.State == eof)
+            throw InputEnded();
+
         return buffer.ToString();
     }
 
@@ -457,16 +445,16 @@ public class JsonReader : IJsonReader {
             
         do {
             state = reader.ReadCharacter();
-            if (char.IsWhiteSpace(state))
-                continue;
-
-            if (state is '}' or ']' or ',' or eof)
+            if (state is '}' or ']' or ',' or eof || char.IsWhiteSpace(state))
                 break;
                 
             buffer.Append(state);
         } while (state != eof);
             
         string value = buffer.ToString();
+        if (state == eof && value[value.Length - 1] == '.')
+            throw InputEnded();
+
         object typedvalue = value switch {
                                 "null" => null,
                                 "true" => true,
@@ -494,16 +482,16 @@ public class JsonReader : IJsonReader {
             
         do {
             state.State = await reader.ReadCharacterAsync();
-            if (char.IsWhiteSpace(state.State))
-                continue;
-
-            if (state.State is '}' or ']' or ',' or eof)
+            if (state.State is '}' or ']' or ',' or eof || char.IsWhiteSpace(state.State))
                 break;
                 
             buffer.Append(state.State);
         } while (state.State != eof);
             
         string value = buffer.ToString();
+        if (state.State == eof && value[value.Length - 1] == '.')
+            throw InputEnded();
+
         object typedvalue = value switch {
                                 "null" => null,
                                 "true" => true,
