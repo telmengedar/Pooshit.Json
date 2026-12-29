@@ -1,8 +1,6 @@
 ﻿using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using Pooshit.Reflection;
 
 namespace Pooshit.Json.Models;
@@ -11,21 +9,21 @@ namespace Pooshit.Json.Models;
 /// data model from source generator
 /// </summary>
 public class SourceGenModel : IModel {
-    readonly ConcurrentDictionary<string, IPropertyInfo> propertyCache = new();
+    readonly Lazy<PropertyIndex> index;
     readonly Pooshit.Reflection.Model reflectedModel;
 
     /// <summary>
     /// creates a new <see cref="Model"/>
     /// </summary>
     /// <param name="reflectedModel">model with reflected data</param>
-    public SourceGenModel(Pooshit.Reflection.Model reflectedModel) => this.reflectedModel = reflectedModel;
+    public SourceGenModel(Pooshit.Reflection.Model reflectedModel) {
+        this.reflectedModel = reflectedModel;
+        index = new(() => new(reflectedModel.Properties.Select(p => (p, p.Name, (IEnumerable<Attribute>)p.Attributes))));
+    }
 
     /// <inheritdoc />
     public IEnumerable<IPropertyInfo> Properties => reflectedModel.Properties;
 
     /// <inheritdoc />
-    public IPropertyInfo GetProperty(string jsonName) {
-        return propertyCache.GetOrAdd(jsonName, name =>
-            reflectedModel.Properties.FirstOrDefault(p => string.Compare(name, p.Name, StringComparison.InvariantCultureIgnoreCase) == 0 || p.Attributes.Any(a => a is DataMemberAttribute dma && dma.Name == name)));
-    }
+    public IPropertyInfo GetProperty(string jsonName) => index.Value.Find(jsonName);
 }

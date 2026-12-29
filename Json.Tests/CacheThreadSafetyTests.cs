@@ -29,12 +29,12 @@ public class CacheThreadSafetyTests {
     }
 
     [Test, Parallelizable]
-    public void ReflectionModel_CachesNullForUnknownProperty() {
+    public void GetProperty_UnknownNameOnReflectionModel_ReturnsNull() {
         ReflectionModel model = new(typeof(TestData));
-        IPropertyInfo first  = model.GetProperty("__no_such_property__");
-        IPropertyInfo second = model.GetProperty("__no_such_property__");
-        Assert.IsNull(first);
-        Assert.IsNull(second);
+
+        IPropertyInfo property = model.GetProperty("__no_such_property__");
+
+        Assert.That(property, Is.Null);
     }
 
     [Test, Parallelizable]
@@ -62,12 +62,12 @@ public class CacheThreadSafetyTests {
     }
 
     [Test, Parallelizable]
-    public void SourceGenModel_CachesNullForUnknownProperty() {
+    public void GetProperty_UnknownNameOnSourceGenModel_ReturnsNull() {
         SourceGenModel model = new(Reflection.GetModel(typeof(TestData)));
-        IPropertyInfo first  = model.GetProperty("__no_such_property__");
-        IPropertyInfo second = model.GetProperty("__no_such_property__");
-        Assert.IsNull(first);
-        Assert.IsNull(second);
+
+        IPropertyInfo property = model.GetProperty("__no_such_property__");
+
+        Assert.That(property, Is.Null);
     }
 
     [Test, Parallelizable]
@@ -110,9 +110,9 @@ public class CacheThreadSafetyTests {
 
         Task.WaitAll(tasks);
 
-        Assert.NotNull(model.GetProperty("long"), "Existing property must resolve after concurrent access.");
-        Assert.AreEqual("Long", model.GetProperty("long").Name);
-        Assert.IsNull(model.GetProperty("__missing__"), "Missing property must cache null after concurrent access.");
+        Assert.That(model.GetProperty("long"), Is.Not.Null, "Existing property must resolve after concurrent access.");
+        Assert.That(model.GetProperty("long").Name, Is.EqualTo("Long"));
+        Assert.That(model.GetProperty("__missing__"), Is.Null, "Missing property must stay unresolved after concurrent access.");
     }
 
     [Test, Parallelizable]
@@ -133,8 +133,8 @@ public class CacheThreadSafetyTests {
 
         Task.WaitAll(tasks);
 
-        Assert.NotNull(model.GetProperty("long"), "Existing property must resolve after concurrent access.");
-        Assert.AreEqual("Long", model.GetProperty("long").Name);
-        Assert.IsNull(model.GetProperty("__missing__"), "Missing property must cache null after concurrent access.");
+        Assert.That(model.GetProperty("long"), Is.Not.Null, "Existing property must resolve after concurrent access.");
+        Assert.That(model.GetProperty("long").Name, Is.EqualTo("Long"));
+        Assert.That(model.GetProperty("__missing__"), Is.Null, "Missing property must stay unresolved after concurrent access.");
     }
 }
