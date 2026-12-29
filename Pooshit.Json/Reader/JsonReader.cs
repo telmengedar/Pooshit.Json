@@ -47,6 +47,8 @@ public class JsonReader : IJsonReader {
                     throw InputEnded();
                 return null;
             case '{':
+                if (alternative == '}')
+                    throw Unexpected(state);
                 return ReadObject(type, reader, ref state, Descend(depth));
             case '[':
                 if (type == typeof(object))
@@ -79,6 +81,8 @@ public class JsonReader : IJsonReader {
                     throw InputEnded();
                 return null;
             case '{':
+                if (alternative == '}')
+                    throw Unexpected(state.State);
                 return await ReadObjectAsync(type, reader, state, Descend(depth));
             case '[':
                 if (type == typeof(object))

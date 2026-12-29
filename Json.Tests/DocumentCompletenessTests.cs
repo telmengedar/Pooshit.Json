@@ -63,6 +63,12 @@ public class DocumentCompletenessTests {
         AssertEveryReadThrows(type, json);
     }
 
+    [Test, Parallelizable]
+    public void Read_ObjectOrArrayAsKey_ThrowsFormatException([Values(typeof(object), typeof(TestData), typeof(Dictionary<string, object>), typeof(Dictionary<int, int>))] Type type,
+                                                              [Values("{{}:1}", "{ {\"a\":1}:1}", "{{", "{{}", "{[]:1}", "{[", "{\"1\":1,{}:2}", "{\"1\":1,{", "{\"1\":1,[")] string json) {
+        AssertEveryReadThrows(type, json);
+    }
+
     [TestCase("{}", 0)]
     [TestCase("{\"a\":1,}", 1)]
     [Parallelizable]
