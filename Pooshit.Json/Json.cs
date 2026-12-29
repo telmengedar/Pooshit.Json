@@ -363,7 +363,7 @@ public static class Json {
 
     static object ReadDocument(Type type, DataReader reader, Stream source = null) {
         char state = '\0';
-        object value = new JsonReader().Read(type, reader, ref state);
+        object value = new JsonReader().Read(type, reader, ref state, 0);
 
         bool complete;
         try {
@@ -381,7 +381,7 @@ public static class Json {
 
     static async Task<object> ReadDocumentAsync(Type type, DataReader reader, Stream source = null) {
         AsyncState state = new() { State = '\0' };
-        object value = await new JsonReader().ReadAsync(type, reader, state);
+        object value = await new JsonReader().ReadAsync(type, reader, state, 0);
 
         bool complete;
         try {

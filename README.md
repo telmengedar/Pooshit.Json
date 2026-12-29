@@ -38,6 +38,8 @@ object data=Json.Read<T>(<string|stream>)
 **Json.Read** and **Json.ReadAsync** read exactly one complete document from a string or stream and throw **FormatException** otherwise.
 This covers input which ends early (`{"a":1`, `"abc`), a wrong closing bracket (`[1}`), a wrong or missing separator (`[1 2]`) and content after the value (`{}x`).
 
+Objects and arrays may be nested at most 64 levels deep; reading a deeper document throws **FormatException**.
+
 A stream is read to its end. On a stream which stays open (pipe, socket) the call waits until the writer closes it.
 
 To read several values from one source, or to read the first value and ignore the rest, use one **JsonReader** with one **DataReader** and call it repeatedly. It returns null at the end of the source.
