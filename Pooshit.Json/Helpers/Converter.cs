@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 
 namespace Pooshit.Json.Helpers {
 
@@ -28,7 +29,7 @@ namespace Pooshit.Json.Helpers {
             specificconverters[new Tuple<Type,Type>(typeof(double), typeof(TimeSpan))] = o => TimeSpan.FromTicks((long)(double)o);
             specificconverters[new Tuple<Type,Type>(typeof(long), typeof(TimeSpan))] = o => TimeSpan.FromTicks((long)o);
             specificconverters[new Tuple<Type,Type>(typeof(TimeSpan), typeof(long))] = v => ((TimeSpan)v).Ticks;
-            specificconverters[new Tuple<Type,Type>(typeof(string), typeof(Type))] = o => Type.GetType((string)o);
+            specificconverters[new Tuple<Type,Type>(typeof(string), typeof(Type))] = o => FindType((string)o);
             specificconverters[new Tuple<Type,Type>(typeof(long), typeof(DateTime))] = v => new DateTime((long)v);
             specificconverters[new Tuple<Type,Type>(typeof(DateTime), typeof(long))] = v => ((DateTime)v).Ticks;
             specificconverters[new Tuple<Type,Type>(typeof(Version), typeof(string))] = o => o.ToString();
@@ -50,6 +51,26 @@ namespace Pooshit.Json.Helpers {
         /// <param name="source">type of value from which to convert</param>
         public static void RegisterConverter(Type source, Type target, Func<object, object> converter) {
             specificconverters[new Tuple<Type, Type>(source, target)] = converter;
+        }
+
+        static Type FindType(string text) {
+            if (text.IndexOfAny(new[] { '[', ']', '*', '&', '\\' }) >= 0)
+                throw new FormatException("Array, generic, pointer, by-ref and escaped type names are not supported. Register a converter using Json.SetCustomConverter to read them");
+
+            string[] parts = text.Split(new[] { ',' }, 3);
+            if (parts[0].Length == 0)
+                return null;
+
+            if (parts.Length == 1)
+                return typeof(object).Assembly.GetType(parts[0]) ?? typeof(Converter).Assembly.GetType(parts[0]);
+
+            string assemblyname = parts[1].Trim();
+            Assembly assembly = AppDomain.CurrentDomain.GetAssemblies()
+                                         .FirstOrDefault(a => string.Equals(a.GetName().Name, assemblyname, StringComparison.OrdinalIgnoreCase));
+            if (assembly == null)
+                throw new FormatException("Types of assemblies which are not loaded are not supported. Register a converter using Json.SetCustomConverter to read them");
+
+            return assembly.GetType(parts[0]);
         }
 
         static object ConvertToEnum(object value, Type targettype, bool allownullonvaluetypes = false) {

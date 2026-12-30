@@ -83,6 +83,17 @@ Json.SetCustomConverter(<sourcetype>,<targettype>,<delegate>)
 
 The specified delegate is valled when a value of **sourcetype** is read and is to be converted to a property of type **targettype**
 
+### Type names
+A string read as **System.Type** is only used to find a type, never to build one, and an assembly which is not loaded is not loaded just because the text names it.
+A loaded assembly which forwards the named type to another assembly (`System.Net.Mail.MailMessage, netstandard`) does load that other assembly.
+Accepted are plain names (`System.Int32`, `My.Namespace.Outer+Inner`), found in the core library or in Pooshit.Json, and names with the simple name of an assembly which is already loaded (`My.Type, My.Assembly`; version, culture and key token are ignored).
+A name without a matching type reads as null. Array, generic, pointer, by-ref and escaped type names and names of assemblies which are not loaded throw **FormatException**.
+If the text comes from a trusted source, the former behaviour is restored with
+
+```
+Json.SetCustomConverter(typeof(string), typeof(Type), name => Type.GetType((string)name));
+```
+
 ## FAQ
 
 ### Why another Json Lib?
