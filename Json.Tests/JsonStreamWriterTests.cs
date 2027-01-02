@@ -383,27 +383,27 @@ namespace Json.Tests {
         }
 
         [Test, Parallelizable]
-        [Description("(DiVoid #8466, design §7.3): the stream writer bypasses the model layer and ignores [DataMember(Name=...)], so a [JsonWrite] property emits under its raw property name here, not the DataMember name.")]
-        public void WriteValue_JsonWriteWithDataMemberName_EmitsUnderRawPropertyName() {
+        [Description("DiVoid #8466: a [JsonWrite] property carries its [DataMember] name on the stream writer path.")]
+        public void WriteValue_JsonWriteWithDataMemberName_EmitsUnderDeclaredName() {
             MemoryStream buffer = new();
             using (JsonStreamWriter writer = new(buffer)) {
                 writer.WriteValue(new JsonWriteDataMemberIdData { Job = "Dev" });
             }
             string data = Encoding.UTF8.GetString(buffer.ToArray());
-            Assert.That(data, Does.Contain("\"Id\":918273645"));
-            Assert.That(data, Does.Not.Contain("\"customId\""));
+            Assert.That(data, Does.Contain("\"customId\":918273645"));
+            Assert.That(data, Does.Not.Contain("\"Id\""));
         }
 
         [Test, Parallelizable]
-        [Description("Async counterpart of the DataMember-composability guard (DiVoid #8466, design §7.3) on the stream writer path.")]
-        public async Task WriteValueAsync_JsonWriteWithDataMemberName_EmitsUnderRawPropertyName() {
+        [Description("DiVoid #8466: a [JsonWrite] property carries its [DataMember] name on the async stream writer path.")]
+        public async Task WriteValueAsync_JsonWriteWithDataMemberName_EmitsUnderDeclaredName() {
             MemoryStream buffer = new();
             await using (JsonStreamWriter writer = new(buffer)) {
                 await writer.WriteValueAsync(new JsonWriteDataMemberIdData { Job = "Dev" });
             }
             string data = Encoding.UTF8.GetString(buffer.ToArray());
-            Assert.That(data, Does.Contain("\"Id\":918273645"));
-            Assert.That(data, Does.Not.Contain("\"customId\""));
+            Assert.That(data, Does.Contain("\"customId\":918273645"));
+            Assert.That(data, Does.Not.Contain("\"Id\""));
         }
 
         [Test, Parallelizable]

@@ -2,17 +2,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Net;
 using System.Reflection;
-using System.Runtime.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Pooshit.Json.Extensions;
-using Pooshit.Json.Models;
 using Pooshit.Json.Writer.Naming;
-using Pooshit.Reflection;
-using Model = Pooshit.Json.Models.Model;
 
 namespace Pooshit.Json.Writer;
 
@@ -187,17 +182,7 @@ public class JsonWriter : IJsonWriter {
                         writer.WriteCharacter('\n');
                     }
 
-                    IModel model = Model.GetModel(data.GetType());
-                    foreach (IPropertyInfo property in model.Properties) {
-                        if (!property.HasGetter || property.Attributes.Any(a => a is IgnoreDataMemberAttribute))
-                            continue;
-                        if (!property.HasSetter && property.Attributes.All(a => a is not JsonWriteAttribute))
-                            continue;
-
-                        object value = property.GetValue(data);
-                        if (value == null && options.ExcludeNullProperties)
-                            continue;
-
+                    foreach ((string keyName, object value) in data.GetJsonMembers(options)) {
                         if (first) first = false;
                         else {
                             writer.WriteCharacter(',');
@@ -208,8 +193,6 @@ public class JsonWriter : IJsonWriter {
                         if (options.FormatOutput)
                             writer.WriteString(new('\t', indentation));
 
-                        DataMemberAttribute dataMember = property.Attributes.FirstOrDefault(a => a is DataMemberAttribute) as DataMemberAttribute;
-                        string keyName = dataMember?.Name ?? options.NamingStrategy.GenerateName(property.Name);
                         writer.WriteCharacter('"');
                         foreach (char c in keyName)
                             WriteEscapeValue(c, writer);
@@ -403,17 +386,7 @@ public class JsonWriter : IJsonWriter {
                         await writer.WriteCharacterAsync('\n');
                     }
 
-                    IModel model = Model.GetModel(data.GetType());
-                    foreach (IPropertyInfo property in model.Properties) {
-                        if (!property.HasGetter || property.Attributes.Any(a => a is IgnoreDataMemberAttribute))
-                            continue;
-                        if (!property.HasSetter && property.Attributes.All(a => a is not JsonWriteAttribute))
-                            continue;
-
-                        object value = property.GetValue(data);
-                        if (value == null && options.ExcludeNullProperties)
-                            continue;
-
+                    foreach ((string keyName, object value) in data.GetJsonMembers(options)) {
                         if (first) first = false;
                         else {
                             await writer.WriteCharacterAsync(',');
@@ -424,8 +397,6 @@ public class JsonWriter : IJsonWriter {
                         if (options.FormatOutput)
                             await writer.WriteStringAsync(new('\t', indentation));
 
-                        DataMemberAttribute dataMember = property.Attributes.FirstOrDefault(a => a is DataMemberAttribute) as DataMemberAttribute;
-                        string keyName = dataMember?.Name ?? options.NamingStrategy.GenerateName(property.Name);
                         await writer.WriteCharacterAsync('"');
                         foreach (char c in keyName)
                             await WriteEscapeValueAsync(c, writer);
