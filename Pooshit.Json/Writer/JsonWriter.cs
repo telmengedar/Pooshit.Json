@@ -68,7 +68,7 @@ public class JsonWriter : IJsonWriter {
                     writer.WriteString(new('\t', indentation));
 
                 writer.WriteCharacter('"');
-                foreach (char c in options.NamingStrategy.GenerateName(entry.Key.ToString()))
+                foreach (char c in entry.Key.ToString())
                     WriteEscapeValue(c, writer);
                 writer.WriteCharacter('"');
 
@@ -263,7 +263,7 @@ public class JsonWriter : IJsonWriter {
                     await writer.WriteStringAsync(new('\t', indentation));
 
                 await writer.WriteCharacterAsync('"');
-                foreach (char c in options.NamingStrategy.GenerateName(entry.Key.ToString()))
+                foreach (char c in entry.Key.ToString())
                     await WriteEscapeValueAsync(c, writer);
                 await writer.WriteCharacterAsync('"');
 

@@ -391,14 +391,14 @@ public class JsonWriterTests {
     }
 
     [Test, Parallelizable]
-    public void WriteDictionaryUsesOptions() {
+    public void WriteString_DictionaryUnderRestApi_KeepsKeysAndNullEntry() {
         Dictionary<string, object> dic = new() {
             ["Null"] = null,
             ["CamelCase"] = "hello"
         };
 
         string result = Pooshit.Json.Json.WriteString(dic, JsonOptions.RestApi);
-        Assert.That(result, Is.EqualTo("{\"null\":null,\"camelCase\":\"hello\"}"), "Explicit null dict entry must survive under RestApi; 'Null' becomes 'null' via CamelCase strategy");
+        Assert.That(result, Is.EqualTo("{\"Null\":null,\"CamelCase\":\"hello\"}"));
     }
 
     [Test, Parallelizable]
@@ -413,14 +413,14 @@ public class JsonWriterTests {
     }
     
     [Test, Parallelizable]
-    public async Task WriteDictionaryUsesOptionsAsync() {
+    public async Task WriteStringAsync_DictionaryUnderRestApi_KeepsKeysAndNullEntry() {
         Dictionary<string, object> dic = new() {
             ["Null"] = null,
             ["CamelCase"] = "hello"
         };
 
         string result = await Pooshit.Json.Json.WriteStringAsync(dic, JsonOptions.RestApi);
-        Assert.That(result, Is.EqualTo("{\"null\":null,\"camelCase\":\"hello\"}"), "Explicit null dict entry must survive under RestApi; 'Null' becomes 'null' via CamelCase strategy");
+        Assert.That(result, Is.EqualTo("{\"Null\":null,\"CamelCase\":\"hello\"}"));
     }
     
     [Test, Parallelizable]
