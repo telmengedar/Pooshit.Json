@@ -15,6 +15,9 @@ namespace Pooshit.Json.Extensions {
          * reads a json structure value as array
          */
         public static Array ReadValueAsArray(this object value, Type targettype, Func<Exception, Type, object, object> errorHandler=null) {
+            if (value == null)
+                return null;
+
             if (value is IDictionary<string, object> dictionary) {
                 Array objectarray = Array.CreateInstance(targettype, 1);
                 objectarray.SetValue(dictionary.ReadType(targettype, errorHandler), 0);
