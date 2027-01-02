@@ -55,7 +55,7 @@ namespace Pooshit.Json.Helpers {
 
         static Type FindType(string text) {
             if (text.IndexOfAny(new[] { '[', ']', '*', '&', '\\' }) >= 0)
-                throw new FormatException("Array, generic, pointer, by-ref and escaped type names are not supported. Register a converter using Json.SetCustomConverter to read them");
+                throw new LibraryHintException("Array, generic, pointer, by-ref and escaped type names are not supported. Register a converter using Json.SetCustomConverter to read them");
 
             string[] parts = text.Split(new[] { ',' }, 3);
             if (parts[0].Length == 0)
@@ -68,7 +68,7 @@ namespace Pooshit.Json.Helpers {
             Assembly assembly = AppDomain.CurrentDomain.GetAssemblies()
                                          .FirstOrDefault(a => string.Equals(a.GetName().Name, assemblyname, StringComparison.OrdinalIgnoreCase));
             if (assembly == null)
-                throw new FormatException("Types of assemblies which are not loaded are not supported. Register a converter using Json.SetCustomConverter to read them");
+                throw new LibraryHintException("Types of assemblies which are not loaded are not supported. Register a converter using Json.SetCustomConverter to read them");
 
             return assembly.GetType(parts[0]);
         }

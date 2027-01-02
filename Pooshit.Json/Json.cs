@@ -168,7 +168,7 @@ public static class Json {
     /// <typeparam name="T">type of data to read</typeparam>
     /// <returns>converted data</returns>
     public static T Read<T>(string data) {
-        return (T)Read(typeof(T), data);
+        return ReadLocation.HandOver<T>(Read(typeof(T), data));
     }
 
     /// <summary>
@@ -179,7 +179,7 @@ public static class Json {
     /// <returns>converted data</returns>
     public static async Task<T> ReadAsync<T>(string data) {
         object value = await ReadAsync(typeof(T), data);
-        return (T)value;
+        return ReadLocation.HandOver<T>(value);
     }
 
     /// <summary>
@@ -241,9 +241,13 @@ public static class Json {
             return Read(type, streamdata);
         if (structure is IDictionary<string, object> dictionary)
             return dictionary.ReadType(type, errorHandler);
-        if (structure is IEnumerable array)
+        if (structure is IEnumerable array) {
+            if (!type.IsArray)
+                throw new ReadLocation().Failure(new ArgumentException(), "an array", type);
             return array.ReadArray(type.GetElementType(), errorHandler);
-        return Converter.Convert(structure, type);
+        }
+
+        return new ReadLocation().Convert(structure, type);
     }
 
     /// <summary>
@@ -254,7 +258,7 @@ public static class Json {
     /// <typeparam name="T">type of data to read</typeparam>
     /// <returns>data read from structure</returns>
     public static T Read<T>(object structure, Func<Exception, Type, object, object> errorHandler=null) {
-        return (T)Read(typeof(T), structure, errorHandler);
+        return ReadLocation.HandOver<T>(Read(typeof(T), structure, errorHandler));
     }
 
     /// <summary>
@@ -286,7 +290,7 @@ public static class Json {
     /// <typeparam name="T">type of data to read</typeparam>
     /// <returns>converted data</returns>
     public static T Read<T>(Stream data) {
-        return (T)Read(typeof(T), data);
+        return ReadLocation.HandOver<T>(Read(typeof(T), data));
     }
 
     /// <summary>
@@ -297,7 +301,7 @@ public static class Json {
     /// <typeparam name="T">type of data to read</typeparam>
     /// <returns>converted data</returns>
     public static T Read<T>(Stream data, JsonOptions options) {
-        return (T)Read(typeof(T), data, options);
+        return ReadLocation.HandOver<T>(Read(typeof(T), data, options));
     }
 
     /// <summary>
@@ -308,7 +312,7 @@ public static class Json {
     /// <returns>converted data</returns>
     public static async Task<T> ReadAsync<T>(Stream data) {
         object value = await ReadAsync(typeof(T), data);
-        return (T)value;
+        return ReadLocation.HandOver<T>(value);
     }
 
     /// <summary>
@@ -320,7 +324,7 @@ public static class Json {
     /// <returns>converted data</returns>
     public static async Task<T> ReadAsync<T>(Stream data, JsonOptions options) {
         object value = await ReadAsync(typeof(T), data, options);
-        return (T)value;
+        return ReadLocation.HandOver<T>(value);
     }
 
     /// <summary>
@@ -376,7 +380,7 @@ public static class Json {
         if (!complete)
             throw ContentAfterValue();
 
-        return Converter.Convert(value, type, true);
+        return new ReadLocation().Convert(value, type, true);
     }
 
     static async Task<object> ReadDocumentAsync(Type type, DataReader reader, Stream source = null) {
@@ -394,7 +398,7 @@ public static class Json {
         if (!complete)
             throw ContentAfterValue();
 
-        return Converter.Convert(value, type, true);
+        return new ReadLocation().Convert(value, type, true);
     }
 
     static FormatException ContentAfterValue() {

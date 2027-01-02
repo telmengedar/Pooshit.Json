@@ -21,19 +21,22 @@ public class JsonReader : IJsonReader {
     const int MaxDepth = 64;
     readonly StringBuilder buffer=new();
     readonly char[] unicodebuffer=new char[4];
+    readonly ReadLocation location=new();
 
     /// <inheritdoc />
     public object Read(Type type, IDataReader reader) {
+        location.Reset();
         char state = eof;
-        return Converter.Convert(Read(type, reader, ref state, 0), type, true);
+        return location.Convert(Read(type, reader, ref state, 0), type, true);
     }
 
     public async Task<object> ReadAsync(Type type, IDataReader reader) {
+        location.Reset();
         AsyncState state = new() {
                                      State = eof
                                  };
 
-        return Converter.Convert(await ReadAsync(type, reader, state, 0), type, true);
+        return location.Convert(await ReadAsync(type, reader, state, 0), type, true);
     }
 
     internal object Read(Type type, IDataReader reader, ref char state, int depth, char alternative = eof) {
@@ -54,7 +57,7 @@ public class JsonReader : IJsonReader {
                 if (type == typeof(object))
                     return ReadArray(typeof(object), reader, ref state, Descend(depth));
                 if (!type.IsArray)
-                    throw new FormatException("Trying to read array value to non array result type");
+                    throw location.Failure(new FormatException(), "an array", type);
                 return ReadArray(type.GetElementType(), reader, ref state, Descend(depth));
             case '\"':
                 return ReadString(reader, ref state);
@@ -88,7 +91,7 @@ public class JsonReader : IJsonReader {
                 if (type == typeof(object))
                     return await ReadArrayAsync(typeof(object), reader, state, Descend(depth));
                 if (!type.IsArray)
-                    throw new FormatException("Trying to read array value to non array result type");
+                    throw location.Failure(new FormatException(), "an array", type);
                 return await ReadArrayAsync(type.GetElementType(), reader, state, Descend(depth));
             case '\"':
                 return await ReadStringAsync(reader, state);
@@ -108,8 +111,9 @@ public class JsonReader : IJsonReader {
         return new("Json input ended before the value was complete");
     }
 
-    static FormatException Unexpected(char character) {
-        return new($"Unexpected character '{character}' in json");
+    FormatException Unexpected(char character) {
+        string shown = character is '{' or '}' or '[' or ']' or ':' or ',' or '"' ? $" '{character}'" : "";
+        return new($"Unexpected character{shown} in json at or after '{location}'");
     }
 
     static int Descend(int depth) {
@@ -152,41 +156,47 @@ public class JsonReader : IJsonReader {
         if (type == typeof(object) || typeof(IDictionary).IsAssignableFrom(type) || (type.IsGenericType && typeof(IDictionary<,>).IsAssignableFrom(type.GetGenericTypeDefinition())))  {
             if (type.IsGenericType && !typeof(IDictionary<string, object>).IsAssignableFrom(type)) {
                 Type[] arguments = type.GetGenericArguments();
-                IDictionary dictionary = (IDictionary)Activator.CreateInstance(type);
+                IDictionary dictionary = location.CreateDictionary(type);
+                location.Enter();
                 
                 do {
+                    location.Member(null);
                     object key = Read(typeof(string), reader, ref state, depth, '}');
                     if (key is NoData)
                         break;
 
-                    key = Converter.Convert(key, arguments[0]);
+                    location.Member("{key}");
+                    key = location.Convert(key, arguments[0]);
+                    location.Member("*");
 
                     ReadSeparator(reader, ref state, ':', ':');
 
                     object value = Read(arguments[1], reader, ref state, depth, Nothing);
+                    value = location.Convert(value, arguments[1], true);
                     
-                    if(!typeof(IDictionary).IsAssignableFrom(arguments[1]) && !(arguments[1].IsGenericType && arguments[1].GetGenericTypeDefinition()==typeof(IDictionary<,>)))
-                        value = Converter.Convert(value, arguments[1], true);
-                    
-                    dictionary[key] = value;
+                    location.Write(dictionary, key, value, arguments);
 
                     ReadSeparator(reader, ref state, ',', '}');
                 } while (state != '}');
 
+                location.Leave();
                 state = Closed;
                 return dictionary;
 
             }
             else {
                 Dictionary<string, object> dictionary = new();
+                location.Enter();
 
                 do {
+                    location.Member(null);
                     object key = Read(typeof(string), reader, ref state, depth, '}');
                     if (key is NoData)
                         break;
 
                     ReadSeparator(reader, ref state, ':', ':');
 
+                    location.Member("*");
                     object value = Read(typeof(object), reader, ref state, depth, Nothing);
 
                     dictionary[key.ToString()] = value;
@@ -194,15 +204,18 @@ public class JsonReader : IJsonReader {
                     ReadSeparator(reader, ref state, ',', '}');
                 } while (state != '}');
 
+                location.Leave();
                 state = Closed;
                 return dictionary;
             }
         }
 
         IModel model = Model.GetModel(type);
-        object result = Activator.CreateInstance(type);
+        object result = location.Create(type);
+        location.Enter();
             
         do {
+            location.Member(null);
             object key = Read(typeof(string), reader, ref state, depth, '}');
             if (key is NoData)
                 break;
@@ -211,18 +224,21 @@ public class JsonReader : IJsonReader {
 
             IPropertyInfo property = model.GetProperty(key.ToString());
             if (property == null || !property.HasSetter) {
+                location.Member("*");
                 Read(typeof(object), reader, ref state, depth, Nothing);
             }
             else{
+                location.Member(property.Name);
                 object value = Read(property.PropertyType, reader, ref state, depth, Nothing);
                 if (value != null && value.GetType() != property.PropertyType)
-                    value = Converter.Convert(value, property.PropertyType, true);
-                property.SetValue(result, value);
+                    value = location.Convert(value, property.PropertyType, true);
+                location.Write(property, result, value);
             }
 
             ReadSeparator(reader, ref state, ',', '}');
         } while (state != '}');
 
+        location.Leave();
         state = Closed;
         return result;
     }
@@ -231,41 +247,47 @@ public class JsonReader : IJsonReader {
         if (type == typeof(object) || typeof(IDictionary).IsAssignableFrom(type) || (type.IsGenericType && typeof(IDictionary<,>).IsAssignableFrom(type.GetGenericTypeDefinition())))  {
             if (type.IsGenericType && !typeof(IDictionary<string, object>).IsAssignableFrom(type)) {
                 Type[] arguments = type.GetGenericArguments();
-                IDictionary dictionary = (IDictionary)Activator.CreateInstance(type);
+                IDictionary dictionary = location.CreateDictionary(type);
+                location.Enter();
                 
                 do {
+                    location.Member(null);
                     object key = await ReadAsync(typeof(string), reader, state, depth, '}');
                     if (key is NoData)
                         break;
 
-                    key = Converter.Convert(key, arguments[0]);
+                    location.Member("{key}");
+                    key = location.Convert(key, arguments[0]);
+                    location.Member("*");
 
                     await ReadSeparatorAsync(reader, state, ':', ':');
 
                     object value = await ReadAsync(arguments[1], reader, state, depth, Nothing);
+                    value = location.Convert(value, arguments[1], true);
                     
-                    if(!typeof(IDictionary).IsAssignableFrom(arguments[1]) && !(arguments[1].IsGenericType && arguments[1].GetGenericTypeDefinition()==typeof(IDictionary<,>)))
-                        value = Converter.Convert(value, arguments[1], true);
-                    
-                    dictionary[key] = value;
+                    location.Write(dictionary, key, value, arguments);
 
                     await ReadSeparatorAsync(reader, state, ',', '}');
                 } while (state.State != '}');
 
+                location.Leave();
                 state.State = Closed;
                 return dictionary;
 
             }
             else {
                 Dictionary<string, object> dictionary = new();
+                location.Enter();
 
                 do {
+                    location.Member(null);
                     object key = await ReadAsync(typeof(string), reader, state, depth, '}');
                     if (key is NoData)
                         break;
 
                     await ReadSeparatorAsync(reader, state, ':', ':');
 
+                    location.Member("*");
                     object value = await ReadAsync(typeof(object), reader, state, depth, Nothing);
 
                     dictionary[key.ToString()] = value;
@@ -273,15 +295,18 @@ public class JsonReader : IJsonReader {
                     await ReadSeparatorAsync(reader, state, ',', '}');
                 } while (state.State != '}');
 
+                location.Leave();
                 state.State = Closed;
                 return dictionary;
             }
         }
 
         IModel model = Model.GetModel(type);
-        object result = Activator.CreateInstance(type);
+        object result = location.Create(type);
+        location.Enter();
             
         do {
+            location.Member(null);
             object key = await ReadAsync(typeof(string), reader, state, depth, '}');
             if (key is NoData)
                 break;
@@ -290,25 +315,30 @@ public class JsonReader : IJsonReader {
 
             IPropertyInfo property = model.GetProperty(key.ToString());
             if (property == null || !property.HasSetter) {
+                location.Member("*");
                 await ReadAsync(typeof(object), reader, state, depth, Nothing);
             }
             else{
+                location.Member(property.Name);
                 object value = await ReadAsync(property.PropertyType, reader, state, depth, Nothing);
                 if (value != null && value.GetType() != property.PropertyType)
-                    value = Converter.Convert(value, property.PropertyType, true);
-                property.SetValue(result, value);
+                    value = location.Convert(value, property.PropertyType, true);
+                location.Write(property, result, value);
             }
 
             await ReadSeparatorAsync(reader, state, ',', '}');
         } while (state.State != '}');
 
+        location.Leave();
         state.State = Closed;
         return result;
     }
 
     Array ReadArray(Type elementtype, IDataReader reader, ref char state, int depth) {
         List<object> items= [];
+        location.Enter();
         do {
+            location.Element(items.Count);
             object item = Read(elementtype, reader, ref state, depth, ']');
             if (item is NoData)
                 break;
@@ -319,19 +349,23 @@ public class JsonReader : IJsonReader {
 
         Array result = Array.CreateInstance(elementtype, items.Count);
         for (int i = 0; i < items.Count; ++i) {
+            location.Element(i);
             object item = items[i];
             if (item != null && item.GetType() != elementtype)
-                item = Converter.Convert(item, elementtype, true);
-            result.SetValue(item, i);
+                item = location.Convert(item, elementtype, true);
+            location.Write(result, item, i);
         }
 
+        location.Leave();
         state = Closed;
         return result;
     }
 
     async Task<Array> ReadArrayAsync(Type elementtype, IDataReader reader, AsyncState state, int depth) {
         List<object> items= [];
+        location.Enter();
         do {
+            location.Element(items.Count);
             object item = await ReadAsync(elementtype, reader, state, depth, ']');
             if (item is NoData)
                 break;
@@ -342,12 +376,14 @@ public class JsonReader : IJsonReader {
 
         Array result = Array.CreateInstance(elementtype, items.Count);
         for (int i = 0; i < items.Count; ++i) {
+            location.Element(i);
             object item = items[i];
             if (item != null && item.GetType() != elementtype)
-                item = Converter.Convert(item, elementtype, true);
-            result.SetValue(item, i);
+                item = location.Convert(item, elementtype, true);
+            location.Write(result, item, i);
         }
 
+        location.Leave();
         state.State = Closed;
         return result;
     }
@@ -384,7 +420,7 @@ public class JsonReader : IJsonReader {
                             reader.ReadCharacters(unicodebuffer);
                             if (unicodebuffer[3] == eof)
                                 throw InputEnded();
-                            buffer.Append((char) int.Parse(new(unicodebuffer), NumberStyles.HexNumber));
+                            buffer.Append(Escaped());
                             break;
                         case '\"':
                             buffer.Append(state);
@@ -439,7 +475,7 @@ public class JsonReader : IJsonReader {
                             await reader.ReadCharactersAsync(unicodebuffer, unicodebuffer.Length);
                             if (unicodebuffer[3] == eof)
                                 throw InputEnded();
-                            buffer.Append((char) int.Parse(new(unicodebuffer), NumberStyles.HexNumber));
+                            buffer.Append(Escaped());
                             break;
                         case '\"':
                             buffer.Append(state.State);
@@ -482,21 +518,35 @@ public class JsonReader : IJsonReader {
                                 "null" => null,
                                 "true" => true,
                                 "false" => false,
-                                _ => ToValue(value)
+                                _ => ToValue(value, type)
                             };
 
         if (type == typeof(double) && typedvalue == null)
             return double.NaN;
         if (type != typeof(object))
-            typedvalue = Converter.Convert(typedvalue, type, true);
+            typedvalue = location.Convert(typedvalue, type, true);
         return typedvalue;
     }
 
-    object ToValue(string data) {
-        if (data.All(c => char.IsDigit(c) || c == '-'))
-            return long.Parse(data, CultureInfo.InvariantCulture);
+    char Escaped() {
+        try {
+            return (char)int.Parse(new(unicodebuffer), NumberStyles.HexNumber);
+        }
+        catch (FormatException) {
+            throw new FormatException($"Invalid unicode escape in json at or after '{location}'");
+        }
+    }
 
-        return double.Parse(data, CultureInfo.InvariantCulture);
+    object ToValue(string data, Type type) {
+        try {
+            if (data.All(c => char.IsDigit(c) || c == '-'))
+                return long.Parse(data, CultureInfo.InvariantCulture);
+
+            return double.Parse(data, CultureInfo.InvariantCulture);
+        }
+        catch (Exception e) when (e is FormatException or OverflowException) {
+            throw location.Failure(e, "a bare token", type);
+        }
     }
 
     async Task<object> ReadValueAsync(Type type, IDataReader reader, AsyncState state) {
@@ -519,13 +569,13 @@ public class JsonReader : IJsonReader {
                                 "null" => null,
                                 "true" => true,
                                 "false" => false,
-                                _ => ToValue(value)
+                                _ => ToValue(value, type)
                             };
 
         if (type == typeof(double) && typedvalue == null)
             return double.NaN;
         if (type != typeof(object))
-            typedvalue = Converter.Convert(typedvalue, type, true);
+            typedvalue = location.Convert(typedvalue, type, true);
         return typedvalue;
     }
 
