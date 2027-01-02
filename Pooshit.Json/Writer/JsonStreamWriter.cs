@@ -4,9 +4,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
-using System.Reflection;
-using System.Runtime.Serialization;
 using System.Threading.Tasks;
+using Pooshit.Json.Extensions;
+using Pooshit.Json.Writer.Naming;
 
 namespace Pooshit.Json.Writer;
 
@@ -39,6 +39,7 @@ public class JsonStreamWriter : IJsonStreamWriter, IDisposable
     public JsonStreamWriter(Stream targetStream, JsonOptions options)
         : this(targetStream) {
         this.options = options;
+        this.options.NamingStrategy ??= new DefaultNamingStrategy();
     }
 
     /// <inheritdoc />
@@ -238,18 +239,8 @@ public class JsonStreamWriter : IJsonStreamWriter, IDisposable
                 }
                 else {
                     BeginObject();
-                    foreach (PropertyInfo property in data.GetType().GetProperties()) {
-                        if (!property.CanRead || property.GetIndexParameters().Length > 0 || Attribute.IsDefined(property, typeof(IgnoreDataMemberAttribute)))
-                            continue;
-                        if (property.SetMethod?.IsPublic != true && !Attribute.IsDefined(property, typeof(JsonWriteAttribute)))
-                            continue;
-
-                        object value = property.GetValue(data);
-                        if (value == null && options.ExcludeNullProperties)
-                            continue;
-
-                        WriteProperty(options.NamingStrategy.GenerateName(property.Name), value);
-                    }
+                    foreach ((string keyName, object value) in data.GetJsonMembers(options))
+                        WriteProperty(keyName, value);
                     EndObject();
                 }
                 break;
@@ -423,18 +414,8 @@ public class JsonStreamWriter : IJsonStreamWriter, IDisposable
                 }
                 else {
                     await BeginObjectAsync();
-                    foreach (PropertyInfo property in data.GetType().GetProperties()) {
-                        if (!property.CanRead || property.GetIndexParameters().Length > 0 || Attribute.IsDefined(property, typeof(IgnoreDataMemberAttribute)))
-                            continue;
-                        if (property.SetMethod?.IsPublic != true && !Attribute.IsDefined(property, typeof(JsonWriteAttribute)))
-                            continue;
-
-                        object value = property.GetValue(data);
-                        if (value == null && options.ExcludeNullProperties)
-                            continue;
-
-                        await WritePropertyAsync(options.NamingStrategy.GenerateName(property.Name), value);
-                    }
+                    foreach ((string keyName, object value) in data.GetJsonMembers(options))
+                        await WritePropertyAsync(keyName, value);
                     await EndObjectAsync();
                 }
                 break;
