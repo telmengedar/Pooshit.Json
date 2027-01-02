@@ -38,7 +38,7 @@ public static class JPath {
         object value = Select(data, path, ignoreCase);
         if (value is T typedvalue)
             return typedvalue;
-        return (T)Converter.Convert(value, typeof(T), true);
+        return ReadLocation.HandOver<T>(new ReadLocation(path).Convert(value, typeof(T), true), path);
     }
 
     static object SubSelect(object data, JPathToken[] token, int index, bool ignoreCase) {

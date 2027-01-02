@@ -42,6 +42,9 @@ Objects and arrays may be nested at most 64 levels deep; reading a deeper docume
 
 A stream is read to its end. On a stream which stays open (pipe, socket) the call waits until the writer closes it.
 
+When a value cannot be read into its target type, the exception message names that type and the path (`Unable to convert String to System.Int32 at '/Items[0]/Count'`), with keys of dictionaries and untyped objects shown as `*` or `{key}`. Messages about syntax errors name no type.
+Neither contains input, apart from a single JSON punctuation character which was not expected; exceptions thrown by a property setter, a constructor, your own dictionary, an error handler or the source while it is read are passed on unchanged.
+
 To read several values from one source, or to read the first value and ignore the rest, use one **JsonReader** with one **DataReader** and call it repeatedly. It returns null at the end of the source.
 
 ```
